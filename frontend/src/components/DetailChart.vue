@@ -1,123 +1,148 @@
-<script setup>
+<script setup lang="js">
 import { ref, onMounted, watch } from 'vue';
 import * as echarts from 'echarts';
 import { getCityDetailData } from '@/utils/dataLoader';
 
-// 接收父组件传来的 props
 const props = defineProps({
-  city: {
-    type: String,
-    required: true
-  }
+  city: { type: String, required: true }
 });
 
 const chartDom = ref(null);
 let myChart = null;
+let cachedData = null;
 
-// 核心画图函数
-const renderChart = async (cityName) => {
+// English Modes
+const currentMode = ref('summary'); 
+const modes = [
+  { label: '📊 Overview', value: 'summary' },
+  { label: '📉 EKC Analysis', value: 'ekc' },
+  { label: '👥 Demographics', value: 'demographics' },
+  { label: '🌫️ Pollution Range', value: 'pollution_depth' }
+];
+
+const renderChart = async () => {
   if (!myChart) return;
   myChart.showLoading();
 
-  try {
-    // 1. 调用我们在 dataLoader 里写好的神奇函数
-    const data = await getCityDetailData(cityName, 'PM2.5'); 
-    
-    // 2. 如果没数据（比如 CSV 读失败了），给个提示
-    if (!data.years || data.years.length === 0) {
-      console.warn(`No data found for ${cityName}`);
-      myChart.hideLoading();
-      return;
-    }
-
-    myChart.hideLoading();
-
-    // 3. 配置双轴图
-    const option = {
-      title: {
-        text: `${cityName}: Economic vs Environmental`,
-        left: 'center'
-      },
-      tooltip: {
-        trigger: 'axis',
-        axisPointer: { type: 'cross' }
-      },
-      legend: {
-        data: ['GDP per Capita', 'PM2.5 Pollution'],
-        bottom: 0
-      },
-      grid: {
-        left: '10%', right: '10%', bottom: '15%'
-      },
-      xAxis: {
-        type: 'category',
-        data: data.years,
-        axisPointer: { type: 'shadow' }
-      },
-      yAxis: [
-        {
-          type: 'value',
-          name: 'GDP ($)',
-          position: 'left',
-          axisLine: { show: true, lineStyle: { color: '#5470C6' } },
-          axisLabel: { formatter: '${value}' }
-        },
-        {
-          type: 'value',
-          name: 'PM2.5 (ug/m3)',
-          position: 'right',
-          axisLine: { show: true, lineStyle: { color: '#EE6666' } },
-          axisLabel: { formatter: '{value}' }
-        }
-      ],
-      series: [
-        {
-          name: 'GDP per Capita',
-          type: 'line', // 或者 'bar' 看你喜好
-          yAxisIndex: 0, // 对应左轴
-          data: data.gdp,
-          itemStyle: { color: '#5470C6' }
-        },
-        {
-          name: 'PM2.5 Pollution',
-          type: 'line',
-          smooth: true,
-          yAxisIndex: 1, // 对应右轴
-          data: data.pollution,
-          itemStyle: { color: '#EE6666' }
-        }
-      ]
-    };
-
-    myChart.setOption(option);
-
-  } catch (error) {
-    console.error("图表渲染失败:", error);
-    myChart.hideLoading();
+  if (!cachedData || cachedData.city !== props.city) {
+    cachedData = await getCityDetailData(props.city, 'PM2.5');
   }
+  const data = cachedData;
+  
+  if (!data || !data.years) {
+    myChart.hideLoading();
+    myChart.setOption({ title: { text: 'No Data' } });
+    return;
+  }
+
+  myChart.hideLoading();
+
+  let option = {
+    title: { left: 'center', textStyle: { fontSize: 16 } },
+    tooltip: { trigger: 'axis', axisPointer: { type: 'cross' } },
+    legend: { bottom: 0 },
+    grid: { left: '10%', right: '12%', bottom: '15%', containLabel: true },
+    xAxis: { type: 'category', data: data.years },
+    yAxis: [],
+    series: []
+  };
+
+  // === Mode 1: Summary ===
+  if (currentMode.value === 'summary') {
+    option.title.text = `${props.city}: Growth vs Environment`;
+    option.grid.right = '15%'; // Leave space for 3rd axis
+    
+    option.yAxis = [
+      { type: 'value', name: 'GDP ($)', position: 'left', axisLine: {show:true}, axisLabel: {formatter: v=>`$${v/1e9}B`} },
+      { type: 'value', name: 'Pollution (ug/m3)', position: 'right', axisLine: {show:true, lineStyle: {color: '#EE6666'}} },
+      { type: 'value', name: 'Pop.', position: 'right', offset: 60, axisLine: {show:true, lineStyle: {color: '#FAC858'}}, axisLabel: {formatter: v=>`${v/1e6}M`} }
+    ];
+    
+    option.series = [
+      { name: 'Total GDP', type: 'bar', yAxisIndex: 0, data: data.gdp_total, itemStyle: { color: '#5470C6', opacity: 0.3 } },
+      { name: 'Pollution', type: 'line', yAxisIndex: 1, data: data.pollution, itemStyle: { color: '#EE6666' }, smooth: true },
+      { name: 'Population', type: 'line', yAxisIndex: 2, data: data.population, itemStyle: { color: '#FAC858' }, lineStyle: { type: 'dashed' } }
+    ];
+  }
+
+  // === Mode 2: EKC Analysis ===
+  else if (currentMode.value === 'ekc') {
+    option.title.text = `${props.city}: Environmental Kuznets Curve`;
+    
+    option.yAxis = [
+      { type: 'value', name: 'GDP per Capita ($)', position: 'left' },
+      { type: 'value', name: 'Concentration (ug/m3)', position: 'right', axisLine: {show:true, lineStyle: {color: '#EE6666'}} }
+    ];
+
+    option.series = [
+      { name: 'GDP/Capita', type: 'line', smooth: true, yAxisIndex: 0, data: data.gdp_per_capita, areaStyle: { opacity: 0.1 }, itemStyle: { color: '#5470C6' } },
+      { name: 'Pollution', type: 'line', smooth: true, yAxisIndex: 1, data: data.pollution, itemStyle: { color: '#EE6666' } }
+    ];
+  }
+
+  // === Mode 3: Demographics ===
+  else if (currentMode.value === 'demographics') {
+    option.title.text = `${props.city}: Age Structure`;
+    option.tooltip.trigger = 'axis';
+    
+    option.yAxis = [
+      { type: 'value', name: 'Population', axisLabel: {formatter: v=>`${v/1000}k`} }
+    ];
+
+    const demo = data.demographics || {};
+    option.series = [
+      { name: '0-17', type: 'bar', stack: 'total', data: demo.age_0_17 || [], itemStyle: { color: '#91CC75' } },
+      { name: '18-64 (Workforce)', type: 'bar', stack: 'total', data: demo.age_18_64 || [], itemStyle: { color: '#5470C6' } },
+      { name: '65+ (Senior)', type: 'bar', stack: 'total', data: demo.age_65_plus || [], itemStyle: { color: '#FAC858' } }
+    ];
+  }
+
+  // === Mode 4: Pollution Depth ===
+  else if (currentMode.value === 'pollution_depth') {
+    option.title.text = `${props.city}: Avg vs Max Pollution`;
+    
+    option.yAxis = [
+      { type: 'value', name: 'Concentration (ug/m3)' }
+    ];
+
+    option.series = [
+      { name: 'Average', type: 'line', data: data.pollution, itemStyle: { color: '#3BA272' }, lineStyle: { width: 3 }, smooth: true },
+      { name: 'Max (Extreme)', type: 'line', data: data.pollution_max || [], itemStyle: { color: '#EE6666' }, lineStyle: { type: 'dashed' }, smooth: true, areaStyle: { opacity: 0.2, color: '#EE6666' } }
+    ];
+  }
+
+  myChart.setOption(option, true);
 };
 
 onMounted(() => {
   myChart = echarts.init(chartDom.value);
-  // 初始化时画一次
-  renderChart(props.city);
+  renderChart();
   window.addEventListener('resize', () => myChart.resize());
 });
 
-// 监听: 当地图上选的城市变了，这里自动重画
-watch(() => props.city, (newCity) => {
-  renderChart(newCity);
-});
+watch(() => props.city, () => { cachedData = null; renderChart(); });
+watch(currentMode, () => { renderChart(); });
 </script>
 
 <template>
-  <div ref="chartDom" class="chart-container"></div>
+  <div class="chart-wrapper">
+    <div class="chart-header">
+      <div class="mode-tabs">
+        <button v-for="mode in modes" :key="mode.value" :class="{ active: currentMode === mode.value }" @click="currentMode = mode.value">
+          {{ mode.label }}
+        </button>
+      </div>
+    </div>
+    <div ref="chartDom" class="chart"></div>
+  </div>
 </template>
 
 <style scoped>
-.chart-container {
-  width: 100%;
-  height: 100%;
-  min-height: 300px;
-}
+.chart-wrapper { width: 100%; height: 100%; display: flex; flex-direction: column; }
+.chart-header { display: flex; justify-content: center; padding: 10px 0; background-color: #fafafa; border-bottom: 1px solid #eee; }
+.mode-tabs { display: flex; gap: 5px; background: #eee; padding: 3px; border-radius: 6px; }
+.mode-tabs button { border: none; background: transparent; padding: 6px 12px; cursor: pointer; font-size: 12px; border-radius: 4px; color: #666; transition: all 0.2s; }
+.mode-tabs button:hover { background: rgba(255,255,255,0.5); }
+.mode-tabs button.active { background: #fff; color: #42b983; font-weight: bold; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+.chart { flex: 1; min-height: 300px; }
 </style>

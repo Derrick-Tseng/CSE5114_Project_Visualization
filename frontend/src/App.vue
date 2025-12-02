@@ -4,7 +4,7 @@ import USMap from './components/USMap.vue';
 import TrendChart from './components/TrendChart.vue';
 import DetailChart from './components/DetailChart.vue';
 
-const selectedCity = ref('New York'); 
+const selectedCity = ref('New York City'); 
 
 const handleCitySelect = (city) => {
   console.log("User selected:", city);
@@ -15,7 +15,7 @@ const handleCitySelect = (city) => {
 <template>
   <div class="dashboard-container">
     <header class="header">
-      <h1>🇺🇸 US Air Quality & Economic Insights</h1>
+      <h1>US Air Quality & Economic Insights</h1>
     </header>
 
     <div class="top-row">
