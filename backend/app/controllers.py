@@ -75,102 +75,117 @@ city_to_fips: dict[str, list[str]] = {
 
 def get_map_data() -> dict[str, Any]:
     """Fetch real time data."""
+    city_data = {
+        "Atlanta": {
+            "fips": "13089",
+            "lat": 40.759120,
+            "lon": -73.966610,
+            "value": 0,
+        },
+        "Boston": {
+            "fips": "25025",
+            "lat": 42.348873,
+            "lon": -71.097163,
+            "value": 0,
+        },
+        "Chicago": {
+            "fips": "17031",
+            "lat": 41.670992,
+            "lon": -87.732457,
+            "value": 0,
+        },
+        "Denver": {
+            "fips": "08031",
+            "lat": 39.739236,
+            "lon": -104.990251,
+            "value": 0,
+        },
+        "Houston": {
+            "fips": "48201",
+            "lat": 29.760427,
+            "lon": -95.369804,
+            "value": 0,
+        },
+        "Los Angeles": {
+            "fips": "06037",
+            "lat": 34.052235,
+            "lon": -118.243683,
+            "value": 0,
+        },
+        "Miami": {
+            "fips": "12086",
+            "lat": 25.761681,
+            "lon": -80.191788,
+            "value": 0,
+        },
+        "Minneapolis": {
+            "fips": "27123",
+            "lat": 44.977753,
+            "lon": -93.265011,
+            "value": 0,
+        },
+        "New York City": {
+            "fips": "36061",
+            "lat": 40.712776,
+            "lon": -74.005974,
+            "value": 0,
+        },
+        "San Francisco": {
+            "fips": "06075",
+            "lat": 37.774929,
+            "lon": -122.419418,
+            "value": 0,
+        },
+        "Seattle": {
+            "fips": "53033",
+            "lat": 47.606209,
+            "lon": -122.332069,
+            "value": 0,
+        },
+        "St. Louis": {
+            "fips": "29189",
+            "lat": 38.627003,
+            "lon": -90.199402,
+            "value": 0,
+        },
+        "Washington D.C.": {
+            "fips": "11001",
+            "lat": 38.907192,
+            "lon": -77.036873,
+            "value": 0,
+        },
+    }
 
-    # map_view = _map_view()
-    # sql = f"SELECT * FROM {map_view} LIMIT {_map_limit()}"
-    # rows = _fetch_rows(sql)
-    # return {
-    #     "data": rows,
-    #     "meta": {
-    #         "source": map_view,
-    #         "rowCount": len(rows),
-    #     },
-    # }
+    sql_aqi = dedent(
+        """
+        SELECT 
+            CITY, 
+            VALUE 
+        FROM AQI_REALTIME 
+        WHERE POLLUTANT_TYPE = 'PM2.5'
+        """
+    )
+    
+    try:
+        aqi_rows = _fetch_rows(sql_aqi)
+        
+        for row in aqi_rows:
+            db_city_name = row['CITY']
+            pm25_value = row['VALUE']
+
+            if db_city_name == "Washington DC":
+                db_city_name = "Washington D.C."
+
+            if db_city_name in city_data:
+                city_data[db_city_name]['value'] = pm25_value
+
+    except Exception as e:
+        print(f"Error fetching/updating AQI data: {e}")
+        for city_details in city_data.values():
+            city_details["value"] = 0
+
     return {
-        "data": {
-            "Atlanta": {
-                "fips": "13089",
-                "lat": 40.759120,
-                "lon": -73.966610,
-                "value": 0.66,
-            },
-            "Boston": {
-                "fips": "25025",
-                "lat": 42.348873,
-                "lon": -71.097163,
-                "value": 0.66,
-            },
-            "Chicago": {
-                "fips": "17031",
-                "lat": 41.670992,
-                "lon": -87.732457,
-                "value": 0.66,
-            },
-            "Denver": {
-                "fips": "08031",
-                "lat": 39.739236,
-                "lon": -104.990251,
-                "value": 0.66,
-            },
-            "Houston": {
-                "fips": "48201",
-                "lat": 29.760427,
-                "lon": -95.369804,
-                "value": 0.66,
-            },
-            "Los Angeles": {
-                "fips": "06037",
-                "lat": 34.052235,
-                "lon": -118.243683,
-                "value": 0.66,
-            },
-            "Miami": {
-                "fips": "12086",
-                "lat": 25.761681,
-                "lon": -80.191788,
-                "value": 0.66,
-            },
-            "Minneapolis": {
-                "fips": "27123",
-                "lat": 44.977753,
-                "lon": -93.265011,
-                "value": 0.66,
-            },
-            "New York City": {
-                "fips": "36061",
-                "lat": 40.712776,
-                "lon": -74.005974,
-                "value": 0.66,
-            },
-            "San Francisco": {
-                "fips": "06075",
-                "lat": 37.774929,
-                "lon": -122.419418,
-                "value": 0.66,
-            },
-            "Seattle": {
-                "fips": "53033",
-                "lat": 47.606209,
-                "lon": -122.332069,
-                "value": 0.66,
-            },
-            "St. Louis": {
-                "fips": "29189",
-                "lat": 38.627003,
-                "lon": -90.199402,
-                "value": 0.66,
-            },
-            "Washington D.C.": {
-                "fips": "11001",
-                "lat": 38.907192,
-                "lon": -77.036873,
-                "value": 0.66,
-            },
-        },
-        "meta": {
-            "source": "mock_data",
-            "rowCount": 13,
-        },
+        "data": city_data
     }
 
 
